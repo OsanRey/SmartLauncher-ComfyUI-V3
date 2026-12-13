@@ -1,0 +1,18 @@
+[workspace]
+members = ["contracts", "core", "platform", "environment", "installer", "server", "updates", "models", "app"]
+resolver = "2"
+
+[profile.release]
+strip = "symbols"
+
+[workspace.dependencies]
+launcher-contracts = { path = "contracts" }
+launcher-core = { path = "core" }
+platform = { path = "platform" }
+environment = { path = "environment" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "sync", "time", "net"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+slint = { version = "1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2", "accessibility"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_Storage_FileSystem"] }

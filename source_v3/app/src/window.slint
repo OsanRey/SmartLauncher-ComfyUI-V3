@@ -1,0 +1,551 @@
+import { ComboBox, Palette, ScrollView, ProgressIndicator, Spinner } from "std-widgets.slint";
+import { Theme, Card, Button, Heading, BodyText, Caption, PathTip, Switch, Icon } from "theme.slint";
+import { LauncherLineEdit, ConsoleView, AutoScroll, KeyboardShortcuts } from "terminal.slint";
+import { DownloadRow, Downloads } from "downloads.slint";
+export { DownloadRow }
+
+component ActivityPanel inherits VerticalLayout {
+    in property <string> operation;
+    in property <string> status;
+    in property <string> details;
+    in property <float> fraction;
+    in property <bool> busy;
+    in property <bool> ready;
+    in property <bool> can-cancel;
+    in property <bool> cancel-pending;
+    in property <int> tone;
+    callback cancel();
+    spacing: 7px;
+    if root.operation != "": Caption { text: root.operation; color: Theme.accent; }
+    HorizontalLayout {
+        spacing: 8px;
+        if root.operation != "" && root.fraction < 0: Spinner {
+            width: 18px; height: 18px; indeterminate: true; accessible-label: "Выполняется";
+        }
+        if root.operation == "": Rectangle {
+            width: 8px; height: 8px; border-radius: 4px;
+            background: root.ready ? Theme.success : root.tone < 0 ? Theme.error : Theme.muted;
+            y: 7px;
+        }
+        BodyText {
+            text: root.status; wrap: word-wrap;
+            color: root.tone < 0 ? Theme.error : root.tone == 2 ? Theme.warning : Theme.text;
+            horizontal-stretch: 1;
+        }
+    }
+    if root.details != "": Caption { text: root.details; wrap: word-wrap; overflow: clip; }
+    if root.operation != "" && root.fraction >= 0: ProgressIndicator { height: 5px; progress: root.fraction; }
+    if root.busy && (root.can-cancel || root.cancel-pending): Button {
+        text: root.ready ? "Остановить" : "Отменить";
+        enabled: root.can-cancel && !root.cancel-pending;
+        clicked => { root.cancel(); }
+    }
+}
+
+component Address inherits Rectangle {
+    in property <string> value;
+    in property <string> label;
+    callback copy(string);
+    background: Theme.raised;
+    border-radius: 6px;
+    height: Theme.control-height;
+    HorizontalLayout {
+        padding-left: 10px; padding-right: 2px; spacing: 4px;
+        TextInput {
+            text: root.value; read-only: true; single-line: true;
+            font-family: Theme.ui-font; font-size: Theme.text-size; font-weight: Theme.regular;
+            accessible-label: root.label;
+            color: Theme.text; selection-background-color: Theme.selected; selection-foreground-color: Theme.text;
+            vertical-alignment: center; horizontal-stretch: 1; min-width: 0px;
+            key-pressed(event) => {
+                let shortcut = KeyboardShortcuts.russian(event);
+                if shortcut == "a" { self.select-all(); return accept; }
+                if shortcut == "c" { self.copy(); return accept; }
+                return reject;
+            }
+            Tooltip { PathTip { path: root.value; } }
+        }
+        Button {
+            icon: ""; icon-only: true; quiet: true;
+            description: "Копировать " + root.label;
+            clicked => { root.copy(root.value); }
+        }
+    }
+}
+
+export struct DetailRow { name: string, value: string }
+
+component InfoPair inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value;
+    spacing: 10px;
+    Caption { text: root.name; width: 108px; vertical-alignment: top; }
+    BodyText {
+        text: root.value == "" ? "—" : root.value;
+        wrap: word-wrap; horizontal-stretch: 1;
+    }
+}
+
+component HardwareLine inherits HorizontalLayout {
+    in property <string> icon;
+    in property <string> text;
+    spacing: 7px;
+    Icon { text: root.icon; width: 17px; }
+    Caption { text: root.text; vertical-alignment: center; horizontal-stretch: 1; Tooltip { PathTip { path: root.text; } } }
+}
+
+export component Dashboard inherits Window {
+    title: "Smart Launcher V3";
+    preferred-width: 1180px; preferred-height: 730px; min-width: 880px; min-height: 560px;
+    background: Theme.canvas;
+    default-font-family: Theme.ui-font;
+    default-font-size: Theme.text-size; default-font-weight: Theme.regular;
+    init => { Palette.color-scheme = ColorScheme.dark; }
+
+    in-out property <string> folder;
+    in-out property <string> port;
+    in-out property <string> arguments;
+    in-out property <bool> cuda;
+    in-out property <bool> auto-check;
+    in-out property <bool> auto-browser;
+    in-out property <bool> lan;
+    in-out property <string> lan-report;
+    in-out property <string> env-state;
+    in-out property <string> hardware;
+    in-out property <bool> cuda-capable;
+    in-out property <bool> hardware-ready;
+    in-out property <string> diagnosis;
+    in-out property <string> tag;
+    in-out property <string> confirm-action;
+    in-out property <string> confirm-plan;
+    in-out property <int> generation;
+    in-out property <bool> configuring;
+    in-out property <string> exact-plan;
+    in-out property <bool> manager-enabled;
+    in-out property <string> manager-status;
+    in-out property <bool> busy;
+    in-out property <bool> ready;
+    in-out property <string> missing;
+    in-out property <bool> resume-install;
+    in-out property <bool> offer-mirror;
+    in-out property <int> update-source: 0;
+    in-out property <string> revision;
+    in-out property <string> current-version;
+    in-out property <string> available-version;
+    in-out property <string> status: "Остановлен";
+    in-out property <string> operation;
+    in-out property <string> details;
+    in-out property <float> fraction: -1;
+    in-out property <bool> can-cancel;
+    in-out property <bool> cancel-pending;
+    in-out property <int> tone;
+    in-out property <bool> auto-scroll: true;
+    in-out property <int> page;
+    callback action(string);
+    callback model-action(string,string);
+    callback reveal-file(string);
+    callback open-destination(string);
+    in-out property <string> model-link;
+    in-out property <[string]> model-files;
+    in-out property <int> file-index;
+    changed file-index => { root.model-action("suggest",""); }
+    in-out property <[string]> categories;
+    in-out property <[string]> category-folders;
+    in-out property <int> category-index;
+    in-out property <string> custom-folder;
+    in-out property <[DownloadRow]> downloads;
+    in-out property <bool> queue-ready;
+    in-out property <string> model-message;
+    in-out property <string> validation-message;
+    in-out property <string> download-progress;
+    in-out property <float> download-fraction: -1;
+    in-out property <bool> resolving;
+    in-out property <bool> compact-nav;
+    in-out property <bool> newest-first: true;
+    in-out property <int> download-filter;
+    in-out property <int> overview-width: 300;
+    in-out property <[string]> lan-addresses;
+    in-out property <string> local-address;
+    in-out property <string> gpu-summary;
+    in-out property <[DetailRow]> hardware-rows;
+    in-out property <string> python-version;
+    in-out property <string> torch-version;
+    in-out property <string> settings-message;
+    in-out property <bool> restart-required;
+    in-out property <bool> expanded-console;
+    property <bool> technical-details;
+    function copy-address(value: string) {
+        clipboard.text = value;
+        clipboard.select-all();
+        clipboard.copy();
+    }
+    callback preferences-changed();
+    callback settings-edited();
+    changed compact-nav => { root.preferences-changed(); }
+    changed expanded-console => { root.preferences-changed(); }
+    changed page => { console.clear-selection(); }
+    changed auto-scroll => {
+        if root.auto-scroll { root.scroll-to-end(); }
+        root.preferences-changed();
+    }
+    changed newest-first => { root.preferences-changed(); }
+    changed download-filter => { root.preferences-changed(); }
+
+    property <string> pending-console-text;
+    property <styled-text> pending-console-format;
+    property <int> pending-console-removed;
+    property <bool> pending-console;
+    public function update-console(value: string, formatted: styled-text, removed: int) {
+        let discarded = root.pending-console-removed + removed;
+        // A rewrite or eviction can move a byte range that the user is copying.
+        if console.has-selection && value != "" && (discarded > 0 || !value.starts-with(console.text)) {
+            root.pending-console-text = value;
+            root.pending-console-format = formatted;
+            root.pending-console-removed = discarded;
+            root.pending-console = true;
+            return;
+        }
+        root.pending-console = false;
+        root.pending-console-removed = 0;
+        root.pending-console-text = "";
+        let previous = console.content-y;
+        if value == "" { console.clear-selection(); }
+        if console.text != value { console.text = value; console.formatted = formatted; }
+        if root.auto-scroll && !console.has-selection { root.scroll-to-end(); }
+        else { console.content-y = max(min(0px, console.visible-height - console.content-height), min(0px, previous + discarded * console.row-height)); }
+    }
+    function scroll-to-end() {
+        if !console.has-selection {
+            console.content-y = min(0px, console.visible-height - console.content-height);
+        }
+    }
+
+    clipboard := TextInput { visible: false; read-only: true; }
+    HorizontalLayout { x: 0px; y: 0px; width: root.width; height: root.height;
+        spacing: 0px;
+        nav := Rectangle {
+            width: root.expanded-console && root.page == 0 ? 0px : root.compact-nav ? 62px : 176px;
+            animate width { duration: 170ms; easing: ease-out; }
+            background: Theme.sidebar;
+            clip: true;
+            VerticalLayout {
+                padding: 10px; spacing: 6px; alignment: start;
+                Button {
+                    text: "SMART V3"; icon: ""; quiet: true;
+                    show-tooltip: root.compact-nav;
+                    icon-only: root.compact-nav;
+                    description: root.compact-nav ? "Развернуть навигацию" : "Свернуть навигацию";
+                    clicked => { root.compact-nav = !root.compact-nav; }
+                }
+                for name[i] in ["Обзор", "Модели", "Система", "Настройки"]: Button {
+                    text: name; icon: ["", "", "", ""][i]; quiet: true;
+                    show-tooltip: root.compact-nav;
+                    icon-only: root.compact-nav; selected: root.page == i;
+                    clicked => { root.page = i; }
+                }
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            // Keep the terminal viewport alive while another section is visible.
+            HorizontalLayout {
+                visible: root.page == 0;
+                padding: 12px; spacing: 0px;
+                if !root.expanded-console: Card {
+                    width: clamp(root.overview-width * 1px, 250px, min(440px, root.width - nav.width - 340px));
+                    ScrollView {
+                        VerticalLayout {
+                            padding: Theme.card-padding; spacing: 8px; alignment: start;
+                            Heading { text: "ComfyUI"; }
+                            ActivityPanel {
+                                operation: root.operation; status: root.ready && !root.cancel-pending ? "Сервер запущен" : root.status;
+                                details: root.details; fraction: root.fraction; busy: root.busy && !root.ready; ready: root.ready;
+                                can-cancel: root.can-cancel; cancel-pending: root.cancel-pending; tone: root.tone;
+                                cancel => { root.action("cancel"); }
+                            }
+                            if root.ready: Button {
+                                text: "Открыть ComfyUI"; icon: ""; primary: true; enabled: !root.cancel-pending;
+                                clicked => { root.action("browser"); }
+                            }
+                            if root.ready: Button {
+                                text: "Остановить"; icon: ""; enabled: root.can-cancel && !root.cancel-pending;
+                                clicked => { root.action("cancel"); }
+                            }
+                            if !root.busy && root.env-state == "ready": Button {
+                                text: "Запустить"; primary: true; icon: ""; clicked => { root.action("start"); }
+                            }
+                            if !root.busy && root.env-state == "absent": Button {
+                                text: "Установить"; primary: true; enabled: !root.configuring && root.hardware-ready;
+                                clicked => { root.action("configure-install"); }
+                            }
+                            if !root.busy && root.env-state == "damaged": Button {
+                                text: "Диагностика"; clicked => { root.page = 2; root.action("diagnose"); }
+                            }
+                            if root.missing != "": Button {
+                                text: "Установить " + root.missing; enabled: !root.busy;
+                                clicked => { root.action(root.resume-install ? "install-with-tools" : "components"); }
+                            }
+                            if root.offer-mirror: Button {
+                                text: "Повторить через PyPI Tencent"; enabled: !root.busy; clicked => { root.action("install-with-mirror"); }
+                            }
+                            if root.offer-mirror: Button {
+                                text: "Повторить с локальными .whl"; enabled: !root.busy; clicked => { root.action("install-with-wheels"); }
+                            }
+                            if root.current-version != "": HorizontalLayout {
+                                spacing: 6px;
+                                Caption { text: "Версия"; vertical-alignment: center; }
+                                BodyText {
+                                    text: root.current-version; color: Theme.text; font-size: Theme.caption-size;
+                                    vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
+                                    Tooltip { PathTip { path: root.current-version; } }
+                                }
+                                if root.available-version != "": Rectangle {
+                                    height: 22px; border-radius: 5px;
+                                    background: root.revision != "" ? #393453 : root.available-version == root.current-version ? #263c35 : Theme.raised;
+                                    HorizontalLayout {
+                                        padding-left: 6px; padding-right: 6px;
+                                        BodyText {
+                                            text: root.revision != "" ? "Обновление" :
+                                                  root.available-version == root.current-version ? "Актуальна" : "Статус версии";
+                                            font-size: Theme.caption-size; font-weight: Theme.medium; vertical-alignment: center;
+                                            color: root.revision != "" ? Theme.accent : root.available-version == root.current-version ? Theme.success : Theme.muted;
+                                        }
+                                    }
+                                    Tooltip { PathTip { path: root.available-version; } }
+                                }
+                            }
+                            if root.revision != "" && !root.busy: VerticalLayout {
+                                spacing: 6px;
+                                ComboBox {
+                                    accessible-label: "Источник пакетов Python"; min-width: 0px;
+                                    model: ["Официальный PyPI", "Зеркало PyPI Tencent", "Папка с .whl…"];
+                                    current-index <=> root.update-source;
+                                }
+                                Button { text: "Обновить"; description: "Обновить до " + root.revision; clicked => { root.action("apply"); } }
+                            }
+                            Caption { text: "Каталог ComfyUI"; }
+                            HorizontalLayout {
+                                spacing: 5px;
+                                LauncherLineEdit { text: root.folder; accessible-label: "Каталог ComfyUI"; read-only: true; horizontal-stretch: 1; Tooltip { PathTip { path: root.folder; } } }
+                                Button { folder-icon: true; icon-only: true; description: "Обзор…"; enabled: !root.busy; clicked => { root.action("folder"); } }
+                            }
+                            Caption { text: "Локальный адрес"; }
+                            Address {
+                                value: root.ready ? root.local-address : "http://127.0.0.1:" + root.port;
+                                label: "локальный адрес";
+                                copy(value) => { root.copy-address(value); }
+                            }
+                            Switch {
+                                text: "Доступ по локальной сети";
+                                checked <=> root.lan;
+                                toggled => { root.settings-edited(); }
+                            }
+                            if root.lan: Caption {
+                                text: "Все IPv4-интерфейсы, включая VPN. Доступ определяется маршрутизацией и брандмауэром Windows.";
+                                wrap: word-wrap; overflow: clip;
+                            }
+                            if root.restart-required: Caption { text: "Применится после перезапуска ComfyUI"; color: Theme.warning; wrap: word-wrap; overflow: clip; }
+                            if root.lan-addresses.length > 0: Caption { text: "LAN-адреса"; }
+                            for address in root.lan-addresses: Address {
+                                value: address; label: "LAN-адрес"; copy(value) => { root.copy-address(value); }
+                            }
+                            if root.lan-report != "" && root.lan-addresses.length == 0: Caption {
+                                text: root.lan-report; wrap: word-wrap; overflow: clip;
+                            }
+                            if root.gpu-summary != "": HardwareLine { icon: ""; text: root.gpu-summary; }
+                            HardwareLine { icon: ""; text: root.cuda ? "Профиль · NVIDIA CUDA 13.0" : "Профиль · CPU"; }
+                        }
+                    }
+                }
+                if !root.expanded-console: TouchArea {
+                    width: 9px; mouse-cursor: col-resize;
+                    Rectangle { width: 2px; height: 28px; x: 3px; border-radius: 1px; background: parent.has-hover || parent.pressed ? Theme.accent : Theme.border; }
+                    moved => {
+                        if self.pressed {
+                            root.overview-width = round(clamp(root.overview-width * 1px + self.mouse-x - self.pressed-x, 250px, min(440px, root.width - nav.width - 340px)) / 1px);
+                        }
+                    }
+                    pointer-event(event) => { if event.kind == PointerEventKind.up { root.preferences-changed(); } }
+                }
+                Card {
+                    horizontal-stretch: 1;
+                    VerticalLayout {
+                        padding: 10px; spacing: 7px;
+                        HorizontalLayout {
+                            padding-left: 4px; spacing: 5px;
+                            Heading { text: "Консоль"; horizontal-stretch: 1; vertical-alignment: center; }
+                            AutoScroll { checked <=> root.auto-scroll; active: root.page == 0; }
+                            Button { icon: ""; icon-only: true; quiet: true; description: "Очистить консоль"; clicked => { root.action("clear-console"); } }
+                            Button {
+                                icon: root.expanded-console ? "" : ""; icon-only: true; quiet: true;
+                                description: root.expanded-console ? "Восстановить размер консоли" : "Развернуть консоль";
+                                clicked => { root.expanded-console = !root.expanded-console; }
+                            }
+                        }
+                        console := ConsoleView {
+                            changed has-selection => {
+                                if !self.has-selection && root.pending-console {
+                                    root.update-console(root.pending-console-text, root.pending-console-format, 0);
+                                }
+                            }
+                            changed visible-height => { if root.auto-scroll { root.scroll-to-end(); } }
+                            changed content-height => { if root.auto-scroll { root.scroll-to-end(); } }
+                        }
+                    }
+                }
+            }
+
+            if root.page != 0: VerticalLayout {
+                padding: 15px; spacing: 10px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Heading {
+                        text: ["Обзор", "Модели", "Система", "Настройки"][root.page];
+                        min-height: 32px; vertical-alignment: center; horizontal-stretch: 1;
+                    }
+                    if root.page == 3 && root.settings-message != "": Caption {
+                        text: root.settings-message; vertical-alignment: center;
+                        color: root.settings-message == "Настройки сохранены" ? Theme.success :
+                               root.settings-message == "Сохранение…" ? Theme.muted : Theme.error;
+                        Tooltip { PathTip { path: root.settings-message; } }
+                    }
+                }
+                if root.operation != "": Card {
+                    VerticalLayout {
+                        padding: 9px;
+                        ActivityPanel {
+                            operation: root.operation; status: root.status; details: root.details; fraction: root.fraction;
+                            busy: root.busy; ready: root.ready; can-cancel: root.can-cancel; cancel-pending: root.cancel-pending;
+                            tone: root.tone; cancel => { root.action("cancel"); }
+                        }
+                    }
+                }
+                if root.page == 1: Downloads {
+                    link <=> root.model-link; files <=> root.model-files; file-index <=> root.file-index;
+                    categories: root.categories; category-index <=> root.category-index;
+                    category-folders: root.category-folders; folder: root.folder; custom-folder: root.custom-folder;
+                    rows: root.downloads; queue-ready: root.queue-ready; filter <=> root.download-filter; newest-first <=> root.newest-first;
+                    resolving: root.resolving; message: root.model-message;
+                    validation-message <=> root.validation-message;
+                    progress: root.download-progress; fraction: root.download-fraction;
+                    command(cmd, id) => { root.model-action(cmd,id); }
+                    reveal(path) => { root.reveal-file(path); }
+                    open-destination(path) => { root.open-destination(path); }
+                }
+                if root.page == 2: ScrollView {
+                    VerticalLayout {
+                        spacing: 10px; alignment: start;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Card {
+                                min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                                VerticalLayout {
+                                    padding: Theme.card-padding; spacing: 6px; alignment: start;
+                                    Heading { text: "Оборудование"; }
+                                    if root.hardware-rows.length == 0: Caption { text: "Определение оборудования…"; }
+                                    for row in root.hardware-rows: InfoPair { name: row.name; value: row.value; }
+                                }
+                            }
+                            Card {
+                                min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                                VerticalLayout {
+                                    padding: Theme.card-padding; spacing: 6px; alignment: start;
+                                    Heading { text: "Программная среда"; }
+                                    InfoPair { name: "ComfyUI"; value: root.current-version; }
+                                    InfoPair { name: "Python"; value: root.python-version; }
+                                    InfoPair { name: "PyTorch"; value: root.torch-version; }
+                                    InfoPair { name: "Профиль"; value: root.cuda ? "NVIDIA CUDA 13.0" : "CPU"; }
+                                    InfoPair {
+                                        name: "Целостность"; value: root.env-state == "ready" ? "Среда готова" :
+                                            root.env-state == "absent" ? "ComfyUI не установлен" : "Среда требует проверки";
+                                    }
+                                    InfoPair {
+                                        name: "Manager"; value: root.manager-status == "" ?
+                                            (root.manager-enabled ? "Включён в профиле" : "Выключен в профиле") : root.manager-status;
+                                    }
+                                    if root.diagnosis != "": Button {
+                                        text: root.technical-details ? "Скрыть подробности" : "Подробности";
+                                        clicked => { root.technical-details = !root.technical-details; }
+                                    }
+                                }
+                            }
+                        }
+                        if root.technical-details && root.diagnosis != "": Card {
+                            VerticalLayout { padding: 13px; BodyText { text: root.hardware + "\n\n" + root.diagnosis; color: Theme.text; wrap: word-wrap; } }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: Theme.card-padding; spacing: 8px;
+                                Heading { text: "Обслуживание"; }
+                                GridLayout {
+                                    spacing: 6px;
+                                    Button { row: 0; col: 0; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; text: "Диагностика"; enabled: !root.busy; clicked => { root.action("diagnose"); } }
+                                    Button { row: 0; col: 1; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; text: "Проверить обновления"; enabled: !root.busy; clicked => { root.action("check"); } }
+                                    Button { row: 0; col: 2; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; text: "Сохранить отчёт"; enabled: root.hardware-ready && (root.env-state == "absent" || root.diagnosis != ""); clicked => { root.action("report"); } }
+                                    Button { row: 1; col: 0; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; text: "Восстановить зависимости"; enabled: !root.busy; clicked => { root.action("plan-repair"); } }
+                                    Button { row: 1; col: 1; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; text: "Python / PyTorch / профиль"; enabled: !root.busy && !root.configuring; clicked => { root.action("configure-components"); } }
+                                    Button { row: 1; col: 2; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; text: "Версия ComfyUI…"; enabled: !root.busy; clicked => { root.action("version-dialog"); } }
+                                    Button { row: 2; col: 0; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; text: "Проверить Manager"; enabled: !root.busy; clicked => { root.action("manager-check"); } }
+                                    Button { row: 2; col: 1; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; text: "Подключить Manager"; enabled: !root.busy; clicked => { root.action("plan-manager-setup"); } }
+                                }
+                                if root.missing != "": Button { text: "Установить " + root.missing; enabled: !root.busy; clicked => { root.action("components"); } }
+                                if root.operation == "" && root.status != "Остановлен": Caption { text: root.status; wrap: word-wrap; overflow: clip; }
+                            }
+                        }
+                    }
+                }
+                if root.page == 3: ScrollView {
+                    VerticalLayout {
+                        spacing: 10px; alignment: start;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Card {
+                                min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                                VerticalLayout {
+                                    padding: Theme.card-padding; spacing: 5px; alignment: start;
+                                    Heading { text: "Запуск"; }
+                                    Switch { text: "Проверять обновления при запуске"; checked <=> root.auto-check; toggled => { root.settings-edited(); } }
+                                    Switch { text: "Открывать браузер после запуска"; checked <=> root.auto-browser; toggled => { root.settings-edited(); } }
+                                    Switch { text: "Запускать ComfyUI Manager"; checked <=> root.manager-enabled; toggled => { root.settings-edited(); } }
+                                }
+                            }
+                            Card {
+                                min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                                VerticalLayout {
+                                    padding: Theme.card-padding; spacing: 5px; alignment: start;
+                                    Heading { text: "Подключение"; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Caption { text: "HTTP-порт"; vertical-alignment: center; horizontal-stretch: 1; }
+                                        LauncherLineEdit { width: 92px; text <=> root.port; accessible-label: "Порт HTTP"; edited => { root.settings-edited(); } }
+                                    }
+                                    Switch { text: "Доступ по локальной сети"; checked <=> root.lan; toggled => { root.settings-edited(); } }
+                                }
+                            }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: Theme.card-padding; spacing: 6px;
+                                Heading { text: "Аргументы запуска"; }
+                                LauncherLineEdit {
+                                    text <=> root.arguments; accessible-label: "Дополнительные аргументы";
+                                    placeholder-text: "--lowvram --preview-method auto"; edited => { root.settings-edited(); }
+                                }
+                                Caption { text: "Разделяйте аргументы пробелами. Значения с пробелами заключайте в кавычки."; wrap: word-wrap; overflow: clip; }
+                            }
+                        }
+                        Card {
+                            HorizontalLayout {
+                                padding: Theme.card-padding; spacing: 6px;
+                                Heading { text: "API-токены"; vertical-alignment: center; horizontal-stretch: 1; }
+                                Button { text: "Civitai и Hugging Face…"; description: "API-токены…"; clicked => { root.model-action("open-tokens",""); } }
+                            }
+                        }
+                        if root.restart-required: Caption { text: "Чтобы применить изменения, перезапустите ComfyUI."; color: Theme.warning; }
+                    }
+                }
+            }
+        }
+    }
+}

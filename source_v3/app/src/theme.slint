@@ -1,0 +1,266 @@
+import { Spinner } from "std-widgets.slint";
+
+export global Theme {
+    out property <string> ui-font: "Onest Smart Launcher";
+    out property <length> text-size: 14px;
+    out property <length> caption-size: 13px;
+    out property <int> regular: 400;
+    out property <int> medium: 500;
+    out property <color> canvas: #1a1d24;
+    out property <color> sidebar: #20232b;
+    out property <color> panel: #262a34;
+    out property <color> raised: #303541;
+    out property <color> border: #383e4b;
+    out property <color> terminal: #15181e;
+    out property <color> text: #e8ebf3;
+    out property <color> terminal-text: #f0f1f7;
+    out property <color> muted: #b7bfce;
+    out property <color> accent: #aaa5f5;
+    out property <color> selected: #464570;
+    out property <color> hover: #3a404e;
+    out property <color> pressed: #424759;
+    out property <color> selected-hover: #504f79;
+    out property <color> selected-pressed: #585683;
+    out property <color> success: #82d6a0;
+    out property <color> warning: #efc478;
+    out property <color> error: #ffa4ab;
+    out property <length> control-height: 32px;
+    out property <length> card-radius: 8px;
+    out property <length> card-padding: 12px;
+}
+
+export component Card inherits Rectangle {
+    background: Theme.panel;
+    border-radius: Theme.card-radius;
+}
+
+export component BodyText inherits Text {
+    font-family: Theme.ui-font;
+    color: Theme.text;
+    font-size: Theme.text-size;
+    font-weight: Theme.regular;
+}
+
+export component Heading inherits BodyText {
+    font-weight: Theme.medium;
+    overflow: elide;
+}
+
+export component Caption inherits BodyText {
+    color: Theme.muted;
+    font-size: Theme.caption-size;
+    overflow: elide;
+}
+
+export component PathTip inherits Rectangle {
+    in property <string> path;
+    background: Theme.raised;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: Theme.border;
+    VerticalLayout {
+        padding: 8px;
+        BodyText { text: root.path; font-size: Theme.caption-size; max-width: 520px; wrap: char-wrap; }
+    }
+}
+
+export component InteractionSurface inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <bool> selected;
+    in property <brush> idle-background: transparent;
+    in property <brush> disabled-background: idle-background;
+    in property <brush> hover-background: Theme.raised;
+    in property <brush> pressed-background: Theme.pressed;
+    in property <color> focus-color: Theme.accent;
+    out property <bool> hovered: root.enabled && pointer.has-hover;
+    out property <bool> pressed: root.enabled && (key-down || (pointer.pressed && root.hovered));
+    property <bool> keyboard-focus;
+    property <bool> key-down;
+    property <bool> mouse-focus;
+    callback clicked();
+
+    border-radius: 6px;
+    border-width: root.enabled && keyboard.has-focus && root.keyboard-focus ? 1px : 0px;
+    border-color: root.focus-color;
+    background: !root.enabled ? root.disabled-background
+        : root.pressed ? (root.selected ? Theme.selected-pressed : root.pressed-background)
+        : root.hovered ? (root.selected ? Theme.selected-hover : root.hover-background)
+        : root.selected ? Theme.selected : root.idle-background;
+    animate background { duration: 110ms; easing: ease-out; }
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    forward-focus: keyboard;
+
+    changed enabled => {
+        if !root.enabled {
+            keyboard.clear-focus();
+            root.keyboard-focus = false;
+            root.key-down = false;
+        }
+    }
+
+    keyboard := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        focus-gained(reason) => {
+            if reason == FocusReason.tab-navigation || reason == FocusReason.programmatic {
+                root.keyboard-focus = !root.mouse-focus;
+            }
+        }
+        focus-lost(reason) => {
+            root.key-down = false;
+            if reason != FocusReason.window-activation && reason != FocusReason.popup-activation {
+                root.keyboard-focus = false;
+            }
+        }
+        key-pressed(event) => {
+            if event.text != Key.Space && event.text != Key.Return { return reject; }
+            root.keyboard-focus = true;
+            root.key-down = true;
+            return accept;
+        }
+        key-released(event) => {
+            if event.text != Key.Space && event.text != Key.Return { return reject; }
+            if root.key-down {
+                root.key-down = false;
+                root.clicked();
+            }
+            return accept;
+        }
+    }
+    pointer := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.keyboard-focus = false;
+            root.mouse-focus = true;
+            keyboard.focus();
+            root.mouse-focus = false;
+            root.clicked();
+        }
+    }
+}
+
+export component Switch inherits InteractionSurface {
+    in property <string> text;
+    in-out property <bool> checked;
+    callback toggled();
+    height: 28px;
+    accessible-role: switch;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    clicked => {
+        root.checked = !root.checked;
+        root.toggled();
+    }
+    HorizontalLayout {
+        spacing: 6px; padding-left: 4px; padding-right: 2px;
+        BodyText { text: root.text; color: root.enabled ? Theme.text : Theme.muted; font-weight: Theme.medium; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; accessible-role: none; }
+        Rectangle {
+            width: 36px; height: 19px; border-radius: 10px;
+            border-width: 1px; border-color: Theme.border;
+            background: root.checked && root.enabled ? Theme.accent : Theme.raised;
+            animate background { duration: 130ms; }
+            Rectangle {
+                width: 13px; height: 13px; border-radius: 7px; y: 3px;
+                x: root.checked ? 20px : 3px;
+                background: root.checked ? Theme.terminal : Theme.text;
+                animate x { duration: 130ms; }
+            }
+        }
+    }
+}
+
+export component Icon inherits Text {
+    font-family: "Segoe MDL2 Assets";
+    font-size: 15px;
+    color: Theme.muted;
+    vertical-alignment: center;
+    horizontal-alignment: center;
+    accessible-role: none;
+}
+
+component FolderIcon inherits Rectangle {
+    in property <bool> opened;
+    in property <color> ink;
+    property <float> opening: root.opened ? 1 : 0;
+    animate opening { duration: 180ms; easing: ease-in-out; }
+    width: 18px;
+
+    // The front panel tilts outward around its fixed lower edge.
+    Path {
+        x: 0px; y: (parent.height - 18px) / 2;
+        width: 18px; height: 18px;
+        viewbox-width: 20; viewbox-height: 20;
+        fill: transparent;
+        stroke: root.ink; stroke-width: 1.4px;
+        stroke-line-cap: round; stroke-line-join: round;
+        commands: "M3 15.5 V5.75 Q3 4.5 4.25 4.5 H7.7 L9.2 6 H14.65 Q16 6 16 7.35 V8";
+    }
+    Path {
+        x: 0px; y: (parent.height - 18px) / 2;
+        width: 18px; height: 18px;
+        viewbox-width: 20; viewbox-height: 20;
+        fill: transparent;
+        stroke: root.ink; stroke-width: 1.4px;
+        stroke-line-join: round;
+        MoveTo { x: 3; y: 15.5; }
+        LineTo { x: 3 + root.opening * 2.8; y: 8 + root.opening * 1.9; }
+        LineTo { x: 16 + root.opening * 2.8; y: 8 + root.opening * 1.9; }
+        LineTo { x: 16; y: 15.5; }
+        Close {}
+    }
+}
+
+export component Button inherits InteractionSurface {
+    in property <string> text;
+    in property <string> description: root.text;
+    in property <string> icon;
+    in property <bool> folder-icon;
+    in property <bool> icon-only;
+    in property <bool> primary;
+    in property <bool> quiet;
+    in property <bool> show-tooltip: true;
+    in property <bool> busy;
+    in property <length> button-height: Theme.control-height;
+    height: root.button-height;
+    min-width: root.icon-only ? root.button-height : label.preferred-width + (root.icon != "" || root.folder-icon ? 48px : 22px);
+    horizontal-stretch: 0;
+    idle-background: root.primary ? Theme.accent : root.quiet ? transparent : Theme.raised;
+    disabled-background: root.quiet ? transparent : Theme.raised;
+    hover-background: root.primary ? #bbb7ff : root.quiet ? Theme.raised : Theme.hover;
+    pressed-background: root.primary ? #938de0 : Theme.pressed;
+    focus-color: root.primary ? #302b56 : Theme.accent;
+
+    accessible-role: button;
+    accessible-label: root.description;
+
+    HorizontalLayout {
+        alignment: root.quiet && !root.icon-only ? start : center;
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 9px;
+        if root.busy: Spinner { width: 15px; height: 15px; indeterminate: true; cross-axis-self-alignment: center; }
+        if root.folder-icon && !root.busy: FolderIcon {
+            opened: root.hovered;
+            ink: !root.enabled ? Theme.muted : root.primary ? Theme.terminal : Theme.text;
+            height: root.button-height;
+        }
+        if root.icon != "" && !root.folder-icon && !root.busy: Icon {
+            text: root.icon;
+            color: root.primary ? Theme.terminal : root.selected ? Theme.text : Theme.muted;
+            width: 16px; height: root.button-height;
+        }
+        label := BodyText {
+            visible: !root.icon-only;
+            text: root.text;
+            color: !root.enabled ? Theme.muted : root.primary ? Theme.terminal : Theme.text;
+            vertical-alignment: center;
+            font-weight: Theme.medium;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+    if root.show-tooltip: Tooltip { PathTip { path: root.description; } }
+}

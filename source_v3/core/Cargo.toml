@@ -1,0 +1,8 @@
+[package]
+name = "launcher-core"
+version = "3.0.0"
+edition = "2024"
+
+[dependencies]
+launcher-contracts.workspace = true
+tokio.workspace = true

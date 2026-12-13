@@ -1,0 +1,13 @@
+[package]
+name = "updates"
+version = "3.0.0"
+edition = "2024"
+
+[dependencies]
+launcher-contracts.workspace = true
+platform.workspace = true
+tokio.workspace = true
+environment.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

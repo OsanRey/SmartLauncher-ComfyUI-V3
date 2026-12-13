@@ -1,0 +1,17 @@
+/source_v3/target/
+/source_v3/.cargo-cache/
+/source_v3/acceptance/
+/release_v3/
+.smart-launcher-v3/
+.venv/
+venv/
+.env
+.env.*
+*.log
+*.tmp
+*.part
+*.dpapi
+*.exe
+*.pfx
+*.p12
+*.whl

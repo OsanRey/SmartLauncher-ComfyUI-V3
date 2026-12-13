@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="252" viewBox="0 0 1000 252" role="img" aria-labelledby="title description">
+  <title id="title">Smart Launcher V3</title>
+  <desc id="description">Автономный лаунчер ComfyUI для Windows</desc>
+  <rect x="1" y="1" width="998" height="250" rx="22" fill="#171c1a" stroke="#394640" stroke-width="2"/>
+  <path d="M56 126h22m70 0h22M113 69v22m0 70v22" stroke="#94d5ad" stroke-width="3" stroke-linecap="round"/>
+  <rect x="78" y="91" width="70" height="70" rx="16" fill="#283a31" stroke="#94d5ad" stroke-width="2"/>
+  <path d="m105 111 22 15-22 15z" fill="#b9eed0" stroke="#b9eed0" stroke-linejoin="round" stroke-width="3"/>
+  <text x="202" y="121" fill="#f3f6f4" font-family="Segoe UI, sans-serif" font-size="53" font-weight="700">Smart Launcher <tspan fill="#94d5ad">V3</tspan></text>
+  <text x="205" y="166" fill="#b9cbc0" font-family="Segoe UI, sans-serif" font-size="25">ComfyUI · Windows x64</text>
+</svg>

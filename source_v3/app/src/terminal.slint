@@ -1,0 +1,146 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme, BodyText, InteractionSurface } from "theme.slint";
+import "../assets/fonts/JetBrainsMono-Regular.ttf";
+
+export global KeyboardShortcuts {
+    public pure function russian(event: KeyEvent) -> string {
+        if !event.modifiers.control || event.modifiers.alt || event.modifiers.shift { return ""; }
+        if event.text == "ф" || event.text == "Ф" { return "a"; }
+        if event.text == "с" || event.text == "С" { return "c"; }
+        if event.text == "ч" || event.text == "Ч" { return "x"; }
+        if event.text == "м" || event.text == "М" { return "v"; }
+        return "";
+    }
+}
+
+export component LauncherLineEdit inherits LineEdit {
+    min-width: 0px;
+    font-family: Theme.ui-font;
+    font-size: Theme.text-size;
+    key-pressed(event) => {
+        let shortcut = KeyboardShortcuts.russian(event);
+        if shortcut == "a" { root.select-all(); return accept; }
+        if shortcut == "c" { root.copy(); return accept; }
+        if shortcut == "x" { if !root.read-only { root.cut(); } return accept; }
+        if shortcut == "v" { if !root.read-only { root.paste(); } return accept; }
+        return reject;
+    }
+}
+
+export component AutoScroll inherits InteractionSurface {
+    in-out property <bool> checked;
+    in property <bool> active;
+    property <bool> lower;
+    min-width: 133px;
+    height: Theme.control-height;
+    enabled: root.active;
+    accessible-role: checkbox;
+    accessible-label: "Автопрокрутка";
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    clicked => { root.checked = !root.checked; }
+
+    Timer {
+        interval: 900ms;
+        running: root.active && root.checked;
+        triggered => { root.lower = !root.lower; }
+    }
+
+    changed checked => { if !root.checked { root.lower = false; } }
+
+    HorizontalLayout {
+        alignment: center; spacing: 7px;
+        Rectangle {
+            width: 15px; height: root.height;
+            for index in 2: Path {
+                x: 1px; y: (parent.height - 14px) / 2 + index * 6px;
+                width: 13px; height: 7px;
+                viewbox-width: 13; viewbox-height: 7;
+                fill: transparent;
+                stroke: !root.checked ? #7b8294 : (root.lower == (index == 1) ? Theme.accent : #676384);
+                stroke-width: 1.6px;
+                commands: "M 2 2 L 6.5 5.5 L 11 2";
+                animate stroke { duration: root.checked ? 720ms : 0ms; easing: ease-in-out; }
+            }
+        }
+        BodyText { text: "Автопрокрутка"; color: root.checked ? Theme.text : Theme.muted; font-weight: Theme.medium; vertical-alignment: center; accessible-role: none; }
+    }
+}
+
+export component ConsoleView inherits Rectangle {
+    in property <string> text;
+    in property <styled-text> formatted;
+    out property <bool> has-selection: output.has-selection;
+    in-out property <length> content-y <=> viewport.content-y;
+    out property <length> content-height <=> viewport.content-height;
+    out property <length> visible-height <=> viewport.visible-height;
+    out property <length> row-height: two-lines.preferred-height - one-line.preferred-height;
+    property <string> terminal-font: "JetBrains Mono";
+    property <length> terminal-size: 13px;
+    vertical-stretch: 1;
+    border-radius: 6px;
+    background: Theme.terminal;
+    accessible-role: text-input;
+    accessible-label: "Консоль процессов";
+    accessible-read-only: true;
+    accessible-value: root.text;
+    accessible-action-set-selection-offsets(anchor, focus) => { output.set-selection-offsets(anchor, focus); }
+    forward-focus: keyboard;
+    public function clear-selection() { output.clear-selection(); }
+
+    two-lines := Text { visible: false; font-family: root.terminal-font; font-size: root.terminal-size; text: "A\nA"; }
+    one-line := Text { visible: false; font-family: root.terminal-font; font-size: root.terminal-size; text: "A"; }
+
+    ContextMenuArea {
+        Menu {
+            MenuItem { title: "Копировать"; enabled: output.has-selection; activated => { output.copy(); } }
+            MenuItem { title: "Выделить всё"; enabled: root.text != ""; activated => { output.select-all(); } }
+        }
+        viewport := ScrollView {
+            x: 10px; y: 9px;
+            width: parent.width - 20px; height: parent.height - 18px;
+            content-width: max(self.visible-width, output.preferred-width + 2px);
+            content-height: max(self.visible-height, output.preferred-height);
+            keyboard := FocusScope {
+                x: 0px; y: 0px;
+                width: viewport.content-width; height: viewport.content-height;
+                focus-on-click: false;
+                focus-lost(reason) => {
+                    if reason != FocusReason.window-activation && reason != FocusReason.popup-activation {
+                        output.clear-selection();
+                    }
+                }
+                output := StyledText {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    text: root.formatted;
+                    selectable: true;
+                    default-font-size: root.terminal-size;
+                    default-font-family: root.terminal-font;
+                    default-color: Theme.terminal-text;
+                    selection-background-color: Theme.selected;
+                    selection-foreground-color: Theme.terminal-text;
+                    accessible-role: none;
+                }
+                key-pressed(event) => {
+                    let shortcut = KeyboardShortcuts.russian(event);
+                    let control = event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift;
+                    if shortcut == "a" || (control && event.text == "a") { output.select-all(); return accept; }
+                    if shortcut == "c" || (control && event.text == "c") { output.copy(); return accept; }
+                    if shortcut == "x" || shortcut == "v" { return accept; }
+                    if event.text == Key.Escape && output.has-selection { output.clear-selection(); return accept; }
+                    if event.modifiers.control && event.text == Key.Home { root.content-y = 0px; return accept; }
+                    if event.modifiers.control && event.text == Key.End {
+                        root.content-y = min(0px, root.visible-height - root.content-height);
+                        return accept;
+                    }
+                    if event.text == Key.PageUp || event.text == Key.PageDown {
+                        let step = event.text == Key.PageUp ? root.visible-height : -root.visible-height;
+                        root.content-y = clamp(root.content-y + step, min(0px, root.visible-height - root.content-height), 0px);
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+        }
+    }
+}

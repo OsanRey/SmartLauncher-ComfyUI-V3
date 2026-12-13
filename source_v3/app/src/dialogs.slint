@@ -1,0 +1,61 @@
+import { Palette } from "std-widgets.slint";
+import { Theme, Heading, BodyText, Caption, Button } from "theme.slint";
+import { LauncherLineEdit } from "terminal.slint";
+
+export component TokensDialog inherits Window {
+    title: "API-токены";
+    preferred-width: 430px; min-width: 360px;
+    background: Theme.canvas;
+    default-font-family: Theme.ui-font;
+    default-font-size: Theme.text-size; default-font-weight: Theme.regular;
+    init => { Palette.color-scheme = ColorScheme.dark; }
+    in-out property <string> civitai;
+    in-out property <string> huggingface;
+    in-out property <string> message;
+    callback save();
+    callback cancel();
+    VerticalLayout {
+        padding: 18px; spacing: 9px;
+        Caption { text: "Civitai"; }
+        LauncherLineEdit { input-type: password; text <=> root.civitai; accessible-label: "Токен Civitai"; }
+        Caption { text: "Hugging Face"; }
+        LauncherLineEdit { input-type: password; text <=> root.huggingface; accessible-label: "Токен Hugging Face"; }
+        if root.message != "": Caption { text: root.message; color: Theme.error; wrap: word-wrap; overflow: clip; }
+        HorizontalLayout {
+            spacing: 8px; alignment: end;
+            Button { text: "Отмена"; clicked => { root.cancel(); } }
+            Button { text: "Сохранить токены"; primary: true; clicked => { root.save(); } }
+        }
+    }
+}
+
+export component ServiceDialog inherits Window {
+    title: root.edit-version ? "Версия ComfyUI" : "Подтверждение обслуживания";
+    preferred-width: 460px; min-width: 380px;
+    background: Theme.canvas;
+    default-font-family: Theme.ui-font;
+    default-font-size: Theme.text-size; default-font-weight: Theme.regular;
+    init => { Palette.color-scheme = ColorScheme.dark; }
+    in property <bool> edit-version;
+    in property <string> plan;
+    in-out property <string> version;
+    callback submit();
+    callback cancel();
+    VerticalLayout {
+        padding: 18px; spacing: 9px;
+        Heading { text: root.title; }
+        if root.edit-version: LauncherLineEdit {
+            text <=> root.version; placeholder-text: "vX.Y.Z"; accessible-label: "Версия ComfyUI";
+            accepted => { if root.version != "" { root.submit(); } }
+        }
+        if !root.edit-version: BodyText { text: root.plan; color: Theme.text; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 8px; alignment: end;
+            Button { text: "Отмена"; clicked => { root.cancel(); } }
+            Button {
+                text: root.edit-version ? "Проверить переход" : "Подтвердить"; primary: true;
+                enabled: !root.edit-version || root.version != ""; clicked => { root.submit(); }
+            }
+        }
+    }
+}

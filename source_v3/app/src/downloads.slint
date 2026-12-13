@@ -1,0 +1,170 @@
+import { ComboBox, ListView, ProgressIndicator, Spinner } from "std-widgets.slint";
+import { Theme, Card, Button, Caption, Heading, BodyText, PathTip } from "theme.slint";
+import { LauncherLineEdit } from "terminal.slint";
+
+export struct DownloadRow {
+    id: string, title: string, state: string, action: string,
+    directory: string, absolute-directory: string, file-path: string,
+    category: string, size: string, active: bool, completed: bool, failed: bool,
+}
+
+export component Downloads inherits VerticalLayout {
+    in-out property <string> link;
+    in-out property <[string]> files;
+    in-out property <int> file-index;
+    in property <[string]> categories;
+    in property <[string]> category-folders;
+    in-out property <int> category-index;
+    in property <string> folder;
+    in property <string> custom-folder;
+    in property <[DownloadRow]> rows;
+    in property <bool> queue-ready;
+    in-out property <int> filter;
+    in-out property <bool> newest-first;
+    in property <bool> resolving;
+    in property <string> message;
+    in-out property <string> validation-message;
+    in property <string> progress;
+    in property <float> fraction;
+    property <bool> cleanup-open;
+    callback command(string, string);
+    callback reveal(string);
+    callback open-destination(string);
+    spacing: 10px;
+    Card {
+        VerticalLayout {
+            padding: Theme.card-padding; spacing: 7px;
+            Heading { text: "Добавить модель"; }
+            HorizontalLayout {
+                spacing: 7px;
+                LauncherLineEdit {
+                    text <=> root.link; accessible-label: "Ссылка на модель";
+                    placeholder-text: "Ссылка на модель, версию или файл"; enabled: !root.resolving;
+                    horizontal-stretch: 1; edited => { root.files = []; root.validation-message = ""; }
+                }
+                Button {
+                    width: 152px;
+                    text: root.resolving ? "Проверка…" : "Проверить ссылку";
+                    busy: root.resolving;
+                    enabled: root.queue-ready && !root.resolving && root.link != "";
+                    clicked => { root.command("resolve", ""); }
+                }
+            }
+            Caption {
+                height: 16px; text: root.validation-message; color: Theme.error;
+                accessible-description: root.validation-message;
+                if root.validation-message != "": Tooltip { PathTip { path: root.validation-message; } }
+            }
+            if root.files.length > 0: VerticalLayout {
+                spacing: 7px;
+                HorizontalLayout {
+                    spacing: 7px;
+                    ComboBox { model: root.files; current-index <=> root.file-index; min-width: 0px; horizontal-stretch: 1; accessible-label: "Версия или файл"; enabled: !root.resolving; }
+                    ComboBox { model: root.categories; current-index <=> root.category-index; min-width: 145px; horizontal-stretch: 0; accessible-label: "Категория"; enabled: !root.resolving; }
+                    Button { text: "В очередь"; primary: true; enabled: root.queue-ready && !root.resolving && (root.category-index != root.categories.length - 1 || root.custom-folder != ""); clicked => { root.command("add", ""); } }
+                }
+                destination-row := HorizontalLayout {
+                    spacing: 7px;
+                    property <bool> custom: root.category-index == root.categories.length - 1;
+                    property <string> destination: self.custom ? root.custom-folder : root.folder + "/models/" + root.category-folders[root.category-index];
+                    Caption {
+                        text: parent.custom ? (root.custom-folder == "" ? "Выберите папку назначения" : root.custom-folder) : "models/" + root.category-folders[root.category-index];
+                        vertical-alignment: center; horizontal-stretch: 1;
+                        Tooltip { PathTip { path: destination-row.destination; } }
+                    }
+                    if self.custom: Button { text: "Выбрать папку…"; enabled: !root.resolving; clicked => { root.command("folder", ""); } }
+                }
+            }
+            if root.message != "": Caption { text: root.message; wrap: word-wrap; overflow: clip; }
+        }
+    }
+    Card {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding: Theme.card-padding; spacing: 8px;
+            Heading { text: "Загрузки"; }
+            HorizontalLayout {
+                spacing: 7px;
+                ComboBox { accessible-label: "Фильтр загрузок"; model: ["Все", "Активные", "Ожидающие", "Завершённые", "Ошибки и отменённые"]; current-index <=> root.filter; min-width: 150px; horizontal-stretch: 0; }
+                Button { text: root.newest-first ? "Сначала новые" : "Сначала старые"; icon: root.newest-first ? "" : ""; clicked => { root.newest-first = !root.newest-first; } }
+                Rectangle { horizontal-stretch: 1; }
+                Button {
+                    text: root.cleanup-open ? "Скрыть очистку" : "Очистка…";
+                    enabled: root.queue-ready;
+                    clicked => { root.cleanup-open = !root.cleanup-open; }
+                }
+            }
+            if root.cleanup-open: VerticalLayout {
+                spacing: 5px;
+                for group[i] in [["Очистить завершённые", "Очистить ошибки и отменённые"], ["Очистить ожидающие", "Очистить все неактивные"]]: HorizontalLayout {
+                    spacing: 6px;
+                    for name[j] in group: Button {
+                        text: name;
+                        clicked => {
+                            root.command(["clear-done", "clear-errors", "clear", "clear-inactive"][i * 2 + j], "");
+                            root.cleanup-open = false;
+                        }
+                    }
+                }
+            }
+            if root.filter != 0 && root.filter != 1 && root.progress != "": Caption { text: root.progress; wrap: word-wrap; overflow: clip; }
+            if root.rows.length == 0: Caption { text: root.filter == 0 ? "Загрузок пока нет" : "Нет загрузок в этой категории"; }
+            ListView {
+                vertical-stretch: 1;
+                accessible-item-count: root.rows.length;
+                for row[index] in root.rows: Rectangle {
+                    height: content.preferred-height + 5px;
+                    accessible-role: list-item;
+                    accessible-item-index: index;
+                    Rectangle {
+                        height: parent.height - 5px;
+                        border-radius: Theme.card-radius; background: Theme.raised;
+                        content := VerticalLayout {
+                            padding-left: 9px; padding-right: 7px; padding-bottom: row.active && root.progress != "" ? 7px : 0px;
+                            spacing: 4px;
+                            HorizontalLayout {
+                                height: 50px; spacing: 6px;
+                                VerticalLayout {
+                                    spacing: 1px; alignment: center; horizontal-stretch: 1;
+                                    BodyText { text: row.title; color: Theme.text; font-weight: Theme.medium; overflow: elide; Tooltip { PathTip { path: row.title + "\n" + row.file-path; } } }
+                                    Caption { text: row.category + " · " + row.size; accessible-description: row.directory; Tooltip { PathTip { path: row.absolute-directory; } } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 5px; width: 124px;
+                                    property <color> status-color: row.completed ? Theme.success : row.failed ? Theme.error : row.active ? Theme.accent : Theme.muted;
+                                    Rectangle { width: 6px; height: 6px; border-radius: 3px; background: parent.status-color; cross-axis-self-alignment: center; }
+                                    Caption {
+                                        text: row.state; vertical-alignment: center; horizontal-stretch: 1;
+                                        color: parent.status-color; Tooltip { PathTip { path: row.state; } }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    width: 88px; spacing: 2px; alignment: end;
+                                    Button {
+                                        folder-icon: true; icon-only: true; quiet: true; button-height: 28px; cross-axis-self-alignment: center;
+                                        description: "Открыть папку назначения";
+                                        clicked => { if row.completed { root.reveal(row.file-path); } else { root.open-destination(row.absolute-directory); } }
+                                    }
+                                    if row.action != "": Button {
+                                        icon: row.active ? "" : ""; icon-only: true; quiet: true; button-height: 28px; cross-axis-self-alignment: center;
+                                        description: row.action; clicked => { root.command(row.action, row.id); }
+                                    }
+                                    if !row.active: Button {
+                                        icon: ""; icon-only: true; quiet: true; button-height: 28px; cross-axis-self-alignment: center;
+                                        description: "Убрать"; clicked => { root.command("Убрать", row.id); }
+                                    }
+                                }
+                            }
+                            if row.active && root.progress != "": HorizontalLayout {
+                                spacing: 7px;
+                                if root.fraction < 0: Spinner { width: 18px; height: 18px; indeterminate: true; }
+                                Caption { text: root.progress; wrap: word-wrap; overflow: clip; horizontal-stretch: 1; }
+                            }
+                            if row.active && root.fraction >= 0: ProgressIndicator { height: 5px; progress: root.fraction; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

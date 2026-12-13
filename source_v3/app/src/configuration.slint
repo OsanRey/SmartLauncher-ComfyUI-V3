@@ -1,0 +1,43 @@
+import { Palette } from "std-widgets.slint";
+import { LauncherLineEdit } from "terminal.slint";
+import { Button, Theme, Heading, BodyText, Switch } from "theme.slint";
+export component Configuration inherits Window {
+    background: Theme.canvas;
+    default-font-family: Theme.ui-font;
+    default-font-size: Theme.text-size; default-font-weight: Theme.regular;
+    init => { Palette.color-scheme = ColorScheme.dark; }
+    title: root.install ? "Установка ComfyUI" : "Изменение компонентов";
+    preferred-width: 650px; preferred-height: 490px;
+    in-out property <bool> install;
+    in-out property <bool> cuda;
+    in-out property <bool> capable;
+    in-out property <bool> manager: true;
+    in-out property <string> folder;
+    in-out property <string> python;
+    in-out property <string> torch;
+    in-out property <string> tag;
+    in-out property <string> message;
+    in-out property <bool> checking;
+    in-out property <bool> reviewed;
+    callback choose();
+    callback submit();
+    callback dismiss();
+    VerticalLayout { padding: 18px; spacing: 7px;
+        Heading { text: root.install ? "Конфигурация установки" : "Замена изолированного venv"; }
+        HorizontalLayout { BodyText { text: root.folder; wrap: word-wrap; horizontal-stretch: 1; }
+            if root.install: Button { text: "Каталог…"; enabled: !root.checking; clicked => {root.choose(); root.reviewed=false;} }
+        }
+        Switch { text: "NVIDIA CUDA 13.0 (выключено — CPU)"; checked <=> root.cuda; enabled: root.capable && !root.checking; toggled => {root.reviewed=false;} }
+        if root.install: Switch { text: "Установить ComfyUI Manager"; checked <=> root.manager; enabled: !root.checking; toggled => {root.reviewed=false;} }
+        BodyText { text: "Базовый Python x64 · автоматически или путь к python.exe"; }
+        LauncherLineEdit { text <=> root.python; placeholder-text: "Автоподбор 3.10–3.14 · управляемая версия 3.14.11"; enabled: !root.checking; edited => {root.reviewed=false;} }
+        BodyText { text: "PyTorch · версия X.Y.Z"; }
+        LauncherLineEdit { text <=> root.torch; placeholder-text: "Совместимая сборка из официального индекса"; enabled: !root.checking; edited => {root.reviewed=false;} }
+        if root.install: LauncherLineEdit { text <=> root.tag; placeholder-text: "ComfyUI · последний стабильный тег или vX.Y.Z"; enabled: !root.checking; edited => {root.reviewed=false;} }
+        BodyText { text: root.message; wrap: word-wrap; vertical-stretch: 1; }
+        HorizontalLayout {
+            Button { text: root.reviewed ? "Подтвердить" : "Проверить конфигурацию"; enabled: !root.checking; clicked => {root.submit();} }
+            Button { text: "Отмена"; clicked => {root.dismiss();} }
+        }
+    }
+}
